@@ -1,0 +1,290 @@
+# Productivity app
+
+A personal Flutter productivity app: todos and habits that can be dragged onto a
+calendar, streak-based habit gamification, and a native app blocker with hourly
+quotas.
+
+Single-user, sideloaded, no budget. Not shipping to the Play Store.
+
+---
+
+## Stack
+
+| Layer | Choice |
+| --- | --- |
+| Client | Flutter (Dart) |
+| Local DB | Drift / SQLite — **source of truth** |
+| Remote | Supabase (Postgres, Auth, Realtime) — sync/backup layer only |
+| Calendar | Google Calendar API, client-side OAuth |
+| Blocker | Native Kotlin behind a Flutter platform channel |
+
+**Android only.** iOS is out of scope: the blocker's iOS equivalent
+(FamilyControls / ScreenTime) needs a special Apple entitlement, and free-tier
+iOS signing expires every 7 days.
+
+**No custom API server.** There is deliberately no Dart Frog backend. If server
+logic becomes unavoidable, reach for a Supabase Edge Function or a Postgres
+function first. Do not introduce a hosted API layer without discussing it.
+
+---
+
+## Architecture
+
+Local-first. The app must be fully functional with no network.
+
+```
+Flutter UI ──┐
+             ├──> Drift / SQLite (source of truth) ──> Supabase (sync)
+Kotlin       │                                    └──> Google Calendar API
+blocker    ──┘
+```
+
+- All reads go through Drift. Never call Supabase or Google directly from a widget.
+- Writes go to Drift first, then sync outward in the background.
+- The UI subscribes to Drift streams (`.watch()`), so writes propagate to the
+  view automatically. Do not add manual refresh calls.
+- The blocker module writes only to the local-only tables and never touches
+  Supabase.
+
+---
+
+## Domain model
+
+Full schema lives in `lib/data/database.dart`. Summary:
+
+| Table | Purpose | Synced |
+| --- | --- | --- |
+| `categories` | User groupings (Food, Fitness, Tech, House). Colour source. | Yes |
+| `todos` | One-shot tasks. Duration known even when unscheduled. | Yes |
+| `habits` | Recurring templates with an RRULE. Never scheduled directly. | Yes |
+| `habit_occurrences` | One habit instance on one local date. Checkbox + streak unit. | Yes |
+| `scheduled_blocks` | Everything on the calendar grid, incl. read-only Google events. | Yes |
+| `blocking_rules` | Per-app quota rules. | **No — local only** |
+| `app_usage_samples` | Foreground-time samples from the native module. | **No — local only** |
+
+### Invariants — do not "optimise" these
+
+Each of these is a deliberate decision with a failure mode behind it.
+
+- **Streaks are always derived** from `habit_occurrences`. Never add a stored
+  `current_streak` column — it drifts out of sync with reality and is miserable
+  to debug.
+- **`local_date` and `occurrence_date` are ISO `'YYYY-MM-DD'` TEXT**, never
+  `DateTime`. Prevents DST and timezone changes silently moving items to the
+  wrong day. Text also sorts and range-compares correctly.
+- **Never hard-delete a syncable row.** Set `deleted_at`. Without tombstones,
+  deletions never propagate to another device.
+- **Deleting a category nulls `category_id` on its todos and habits** — in one
+  transaction, alongside the category's own tombstone. Never cascade; that
+  destroys user data. Detached items reappear as unassigned.
+- **Categories store a `palette_key`, not a hex colour.** One key resolves to
+  light/dark pairs of fill and accent tones via a Dart palette map. Arbitrary
+  user colours can't produce a legible pair in both themes.
+- **"Unscheduled" is the absence of a `scheduled_blocks` row.** Never add an
+  `is_scheduled` boolean; it will disagree with the join.
+- **The `scheduled_blocks` CHECK constraints are load-bearing.** At most one of
+  `todo_id` / `habit_occurrence_id` is set; `source='google'` implies both null;
+  `source='local'` implies one is set. Don't drop them to make a write pass.
+- **`PRAGMA foreign_keys = ON`** in `beforeOpen`. SQLite ignores FKs otherwise.
+
+---
+
+## Screens
+
+Three tabs: **Home**, **Calendar**, **Blocker**.
+
+### Home — today at a glance
+
+- `Scheduled` section: today's blocks in time order, each with a checkbox,
+  title, time range, and a category-coloured accent.
+- `Unscheduled` section: incomplete todos with no block, showing duration.
+- Habit occurrences appear inline in `Scheduled` with their streak count.
+- `+ Add Todo` button opens the creation flow.
+- Read/review surface only. **No drag-and-drop here.**
+
+### Calendar — the scheduling surface
+
+- Weekday strip (Mo–Su) acts as a **date picker**, not a 7-column grid. Seven
+  columns on a ~380px phone gives ~48px each and truncates every title. The grid
+  below shows **one day**; swipe left/right to change day. Three days is the
+  absolute maximum if multi-day is ever added.
+- Time gutter on the left, 30-minute rows.
+- **Unscheduled todos live in a collapsible tray at the bottom of this screen.**
+  A drag gesture cannot survive a tab switch, so the tray must be on the same
+  screen as the grid.
+- Three visual treatments, which must stay distinguishable:
+  | Block | Fill | Border | Draggable |
+  | --- | --- | --- | --- |
+  | Categorised local | category fill | category accent | yes |
+  | Unassigned local | neutral | solid accent | yes |
+  | Google event | muted | none | **no** |
+
+### Blocker
+
+- List of `blocking_rules` with per-app quota and window.
+- Permission status and prompts (see App blocker below).
+- Today's usage per tracked app.
+
+---
+
+## Features
+
+### Todos
+
+- Fields: title, optional notes, `duration_minutes` (**required at creation**),
+  optional category.
+- Duration being known while unscheduled is what lets a drop onto the grid need
+  only a start time — the block height is already determined. Do not make it
+  optional.
+- Completing a todo sets `completed_at`. It stays on the grid, struck through.
+
+### Habits and streaks
+
+- A habit is a template: title, duration, RRULE (RFC 5545), optional default
+  time, optional category.
+- Occurrences are **materialised** for a rolling ~60-day window on app open, not
+  computed from the RRULE at query time. This makes rescheduling a single
+  instance a plain row update rather than a recurrence-exception mechanism.
+- `status`: `pending` | `done` | `skipped`.
+- Streak rules:
+  - Walk occurrence rows backwards by date. Because occurrences come from the
+    RRULE, consecutive rows *are* the schedule — a Mon/Wed/Fri habit does not
+    break on Tuesday, because no Tuesday row exists.
+  - `skipped` is excused and passes through without breaking or incrementing.
+  - Today still `pending` passes through — the day isn't over.
+  - A past `pending` ends the streak.
+- Use the `rrule` package on pub.dev for parsing and instance generation.
+
+### Categories
+
+- User-created: name, `palette_key`, `sort_order`.
+- Nullable FK from both `todos` and `habits`. Null = unassigned; there is no
+  sentinel "Uncategorised" row.
+- Assigned in the creation flow or left unassigned.
+- Offer 8–12 curated palette options in the picker. No arbitrary colour wheel.
+- Category colour drives calendar block styling and home-screen accents.
+- Per-category time reporting (`minutesByCategory`) falls out of the model for
+  free — every block has a duration and, transitively, a category.
+
+### Google Calendar
+
+- Client-side OAuth via `google_sign_in` with the `calendar.events` scope, plus
+  the `googleapis` package. **No server component.**
+- Two-way, but pull is by **polling** — on app open and pull-to-refresh. Push
+  notifications would need a public HTTPS webhook, which we don't have.
+- Scheduling a todo creates an event; store the returned `google_event_id` on
+  the block so edits and deletes can follow it.
+- Recurring habits map to a **single recurring event with an RRULE**, not N
+  individual events.
+- **External Google events must render on the grid as read-only blocks.**
+  Without them the user will drop a todo on top of an existing meeting. This is
+  why the integration is two-way from day one rather than write-only.
+
+### App blocker
+
+Native Kotlin behind a platform channel. There is **no Flutter package for this**
+— it cannot be done in Dart.
+
+- Android has no official "block an app" API. Approach: a foreground service
+  polls `UsageStatsManager` for the current foreground app and, when a quota is
+  exhausted, raises a full-screen overlay via `SYSTEM_ALERT_WINDOW`. An
+  `AccessibilityService` is the more reliable alternative.
+- Play Store policy heavily restricts `AccessibilityService` for
+  non-accessibility use — **irrelevant here**, since we sideload.
+- Permissions, all granted via system Settings rather than runtime dialogs:
+  - `PACKAGE_USAGE_STATS`
+  - `SYSTEM_ALERT_WINDOW` (overlay)
+  - Battery optimisation exemption — without it Doze kills the service and the
+    blocker silently stops working
+  - Declare the foreground service type (Android 14+)
+- Quota logic is ours. Android's Digital Wellbeing timers are daily-only and not
+  programmatically accessible. Default target: **10 minutes of Instagram per
+  clock hour.**
+- Prune `app_usage_samples` older than a few days.
+
+---
+
+## Flutter implementation notes
+
+**Drag and drop**
+
+- `LongPressDraggable` for tray chips and existing blocks.
+- **One `DragTarget` wrapping the entire grid**, not one per time slot. On drop,
+  convert the global offset with `RenderBox.globalToLocal`, divide by the
+  pixels-per-minute constant, and round to the nearest 15 minutes. Per-slot
+  targets feel notchy and make snap granularity a rebuild.
+- **Auto-scroll during drag is required**, not a nicety — without it, times off
+  screen are unreachable. `ScrollController` plus a timer that fires while the
+  pointer is within ~60px of the top or bottom edge.
+
+**Overlapping blocks**
+
+Cluster intersecting blocks, then divide column width among each cluster. Write
+this as a **pure function** taking a list of intervals and returning
+left/width fractions, so it can be unit tested without a widget.
+
+**Calendar grid**
+
+Prefer a hand-rolled `Stack` of `Positioned` blocks inside a
+`SingleChildScrollView` over a calendar package. We need a custom tray, custom
+block rendering, and mixed local/Google sources — bending a package to fit is
+likely more work than building it. (`calendar_view` is worth one evaluation
+afternoon before committing to this.)
+
+**Reads**
+
+The calendar read model is a `customSelect` returning `CalendarBlock`, not a
+Drift `View` — the category arrives via `COALESCE` across two different join
+paths, which the view DSL doesn't express cleanly. `readsFrom` preserves
+reactivity.
+
+---
+
+## Build order
+
+1. Drift schema, categories, todo CRUD, home screen.
+2. Habits, occurrence generation, streak derivation.
+3. Calendar grid, tray, drag-and-drop.
+4. Google Calendar OAuth, event write, external event read.
+5. Supabase sync layer.
+6. Native blocker.
+
+**Spike the blocker early**, out of order — a throwaway Kotlin service that just
+detects Instagram in the foreground and logs it. An afternoon's work, and it
+de-risks the only feature that could turn out to be a wall. Everything else here
+is well-trodden.
+
+---
+
+## Commands
+
+```bash
+# Codegen — required after any schema change
+dart run build_runner build --delete-conflicting-outputs
+
+# Verify
+dart analyze && flutter test
+
+# Run on connected device
+flutter run
+
+# Release build for daily use (no debug banner, faster)
+flutter build apk --release
+```
+
+Run codegen and `dart analyze` after every schema change and fix what surfaces.
+Drift errors compound quickly; a plausible-looking schema whose generated
+companions don't compile is the default failure mode.
+
+---
+
+## Working conventions
+
+- Vertical slices, not layers. "Categories: table, CRUD, picker, and home-screen
+  accent" is a good unit of work; "implement the database layer" is not.
+- Stop and ask before: adding a hosted backend, changing an invariant above,
+  adding a dependency with a restrictive licence, or requesting a new Android
+  permission.
+- Sketches of the original home and calendar screens are in `docs/`. Note that
+  they show the unscheduled list on the home tab — superseded by the tray on the
+  calendar screen, for the drag-gesture reason above.
