@@ -1,4 +1,4 @@
-package com.example.lockin
+package com.joppebergmans.lockin
 
 import io.flutter.embedding.android.FlutterActivity
 
