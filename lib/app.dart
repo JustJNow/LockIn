@@ -2,12 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import 'cubit/categories_cubit.dart';
+import 'cubit/scheduled_today_cubit.dart';
+import 'cubit/today_habits_cubit.dart';
 import 'cubit/todos_cubit.dart';
 import 'data/database.dart';
 import 'features/blocker/blocker_screen.dart';
 import 'features/calendar/calendar_screen.dart';
 import 'features/home/home_screen.dart';
 import 'repositories/category_repository.dart';
+import 'repositories/habit_repository.dart';
+import 'repositories/scheduled_block_repository.dart';
 import 'repositories/todo_repository.dart';
 
 class LockInApp extends StatelessWidget {
@@ -26,6 +30,13 @@ class LockInApp extends StatelessWidget {
         RepositoryProvider<TodoRepository>(
           create: (context) => TodoRepository(context.read<AppDatabase>()),
         ),
+        RepositoryProvider<HabitRepository>(
+          create: (context) => HabitRepository(context.read<AppDatabase>()),
+        ),
+        RepositoryProvider<ScheduledBlockRepository>(
+          create: (context) =>
+              ScheduledBlockRepository(context.read<AppDatabase>()),
+        ),
       ],
       child: MultiBlocProvider(
         providers: [
@@ -35,6 +46,15 @@ class LockInApp extends StatelessWidget {
           ),
           BlocProvider<TodosCubit>(
             create: (context) => TodosCubit(context.read<TodoRepository>()),
+          ),
+          BlocProvider<TodayHabitsCubit>(
+            create: (context) =>
+                TodayHabitsCubit(context.read<HabitRepository>()),
+          ),
+          BlocProvider<ScheduledTodayCubit>(
+            create: (context) => ScheduledTodayCubit(
+              context.read<ScheduledBlockRepository>(),
+            ),
           ),
         ],
         child: MaterialApp(

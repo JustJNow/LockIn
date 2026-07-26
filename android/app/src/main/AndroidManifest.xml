@@ -1,4 +1,10 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- PACKAGE_USAGE_STATS cannot be granted via a runtime dialog — the
+         user must flip it on in Settings > Usage Access. This declaration
+         is required for the app to even appear in that list. -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
     <application
         android:label="lockin"
         android:name="${applicationName}"

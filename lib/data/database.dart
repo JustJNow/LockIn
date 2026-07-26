@@ -17,6 +17,42 @@ enum OccurrenceStatus { pending, done, skipped }
 enum QuotaWindow { hourly, daily }
 
 // ---------------------------------------------------------------------------
+// Streak walk
+// ---------------------------------------------------------------------------
+
+/// One occurrence's date and status — the minimum needed to walk a streak.
+/// Kept separate from the generated [HabitOccurrence] row so the walk can be
+/// unit tested with hand-built sequences instead of full Drift rows.
+class StreakEntry {
+  const StreakEntry({required this.date, required this.status});
+
+  final String date;
+  final OccurrenceStatus status;
+}
+
+/// Walks [occurrencesDescByDate] (must be sorted newest-first) and returns
+/// the current streak as of [todayLocalDate] — see [AppDatabase.currentStreak]
+/// for the invariant this encodes.
+int computeStreak(
+  List<StreakEntry> occurrencesDescByDate,
+  String todayLocalDate,
+) {
+  var streak = 0;
+  for (final entry in occurrencesDescByDate) {
+    switch (entry.status) {
+      case OccurrenceStatus.done:
+        streak++;
+      case OccurrenceStatus.skipped:
+        continue;
+      case OccurrenceStatus.pending:
+        if (entry.date == todayLocalDate) continue;
+        return streak;
+    }
+  }
+  return streak;
+}
+
+// ---------------------------------------------------------------------------
 // Shared column sets
 // ---------------------------------------------------------------------------
 
@@ -222,6 +258,7 @@ class CalendarBlock {
   final DateTime endUtc;
   final String? todoId;
   final String? habitOccurrenceId;
+  final String? habitId;
   final String? paletteKey;
   final String? categoryName;
   final bool isDone;
@@ -234,6 +271,7 @@ class CalendarBlock {
     required this.endUtc,
     required this.todoId,
     required this.habitOccurrenceId,
+    required this.habitId,
     required this.paletteKey,
     required this.categoryName,
     required this.isDone,
@@ -251,6 +289,7 @@ SELECT
   b.end_utc           AS end_utc,
   b.todo_id           AS todo_id,
   b.habit_occurrence_id AS habit_occurrence_id,
+  h.id                AS habit_id,
   COALESCE(tc.palette_key, hc.palette_key) AS palette_key,
   COALESCE(tc.name, hc.name)               AS category_name,
   CASE
@@ -330,6 +369,7 @@ class AppDatabase extends _$AppDatabase {
                   todoId: r.readNullable<String>('todo_id'),
                   habitOccurrenceId:
                       r.readNullable<String>('habit_occurrence_id'),
+                  habitId: r.readNullable<String>('habit_id'),
                   paletteKey: r.readNullable<String>('palette_key'),
                   categoryName: r.readNullable<String>('category_name'),
                   isDone: r.read<int>('is_done') != 0,
@@ -409,19 +449,10 @@ class AppDatabase extends _$AppDatabase {
           ..orderBy([(o) => OrderingTerm.desc(o.occurrenceDate)]))
         .get();
 
-    var streak = 0;
-    for (final o in rows) {
-      switch (o.status) {
-        case OccurrenceStatus.done:
-          streak++;
-        case OccurrenceStatus.skipped:
-          continue;
-        case OccurrenceStatus.pending:
-          if (o.occurrenceDate == todayLocalDate) continue;
-          return streak;
-      }
-    }
-    return streak;
+    return computeStreak(
+      [for (final o in rows) StreakEntry(date: o.occurrenceDate, status: o.status)],
+      todayLocalDate,
+    );
   }
 
   // -- Reporting -----------------------------------------------------------
