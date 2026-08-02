@@ -20,6 +20,8 @@ import 'repositories/todo_repository.dart';
 import 'services/blocker/usage_sync.dart';
 import 'services/google/google_auth_service.dart';
 import 'services/google/google_sync_service.dart';
+import 'services/supabase/supabase_auth_service.dart';
+import 'services/supabase/supabase_sync_service.dart';
 
 class BuzzeeApp extends StatelessWidget {
   const BuzzeeApp({
@@ -27,11 +29,15 @@ class BuzzeeApp extends StatelessWidget {
     required this.database,
     required this.auth,
     required this.sync,
+    required this.supabaseAuth,
+    required this.supabaseSync,
   });
 
   final AppDatabase database;
   final GoogleAuthService auth;
   final GoogleSyncService sync;
+  final SupabaseAuthService supabaseAuth;
+  final SupabaseSyncService supabaseSync;
 
   @override
   Widget build(BuildContext context) {
@@ -43,6 +49,8 @@ class BuzzeeApp extends StatelessWidget {
         // with and without credentials.
         RepositoryProvider<GoogleAuthService>.value(value: auth),
         RepositoryProvider<GoogleSyncService>.value(value: sync),
+        RepositoryProvider<SupabaseAuthService>.value(value: supabaseAuth),
+        RepositoryProvider<SupabaseSyncService>.value(value: supabaseSync),
         RepositoryProvider<CategoryRepository>(
           create: (context) => CategoryRepository(context.read<AppDatabase>()),
         ),

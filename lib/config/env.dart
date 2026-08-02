@@ -18,4 +18,17 @@ class Env {
 
   /// Whether Google Calendar integration can be offered at all.
   static bool get hasGoogle => googleServerClientId.isNotEmpty;
+
+  /// Supabase project URL, e.g. `https://abcdefgh.supabase.co`.
+  static const String supabaseUrl = String.fromEnvironment('SUPABASE_URL');
+
+  /// The project's **anon** key. Safe to ship: it grants nothing on its own,
+  /// because every table is behind row-level security keyed on `auth.uid()`.
+  /// The service-role key must never appear here.
+  static const String supabaseAnonKey =
+      String.fromEnvironment('SUPABASE_ANON_KEY');
+
+  /// Whether backup/sync can be offered at all.
+  static bool get hasSupabase =>
+      supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty;
 }

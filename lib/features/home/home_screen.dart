@@ -10,6 +10,7 @@ import '../../repositories/habit_repository.dart';
 import '../../repositories/todo_repository.dart';
 import '../../theme/palette.dart';
 import '../habits/add_habit_sheet.dart';
+import '../settings/settings_screen.dart';
 import '../habits/streak_badge.dart';
 import '../todos/add_todo_sheet.dart';
 
@@ -19,7 +20,16 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Home')),
+      appBar: AppBar(
+        title: const Text('Home'),
+        actions: [
+          IconButton(
+            tooltip: 'Settings',
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: () => SettingsScreen.open(context),
+          ),
+        ],
+      ),
       body: BlocBuilder<ScheduledTodayCubit, List<CalendarBlock>>(
         builder: (context, scheduled) {
           return BlocBuilder<TodosCubit, List<Todo>>(

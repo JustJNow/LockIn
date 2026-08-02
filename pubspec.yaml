@@ -45,6 +45,7 @@ dependencies:
   googleapis: ^16.0.0
   extension_google_sign_in_as_googleapis_auth: ^3.0.0
   googleapis_auth: ^2.3.3
+  supabase_flutter: ^2.16.0
 
 dev_dependencies:
   flutter_test:

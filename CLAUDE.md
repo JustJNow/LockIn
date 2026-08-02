@@ -218,6 +218,42 @@ Decisions worth not relitigating:
   `calendars.get('primary')` and cached in `local_settings`. Without it Google
   evaluates the RRULE in UTC and an 08:00 habit slides an hour at DST.
 
+### Supabase sync (phase 5)
+
+Backup and multi-device, not a backend. Code in `lib/services/supabase/` plus
+`lib/repositories/supabase_sync_repository.dart`; server DDL in
+`supabase/schema.sql`, run **once by hand** in the SQL editor — no migration
+tool, no Edge Functions, consistent with the no-backend rule.
+
+- **No local schema change.** `dirty`, `updated_at`, `deleted_at` tombstones and
+  `local_settings` already existed. `user_id` is attached at push time from the
+  session and never stored locally, so RLS scopes reads automatically.
+- **Auth is email + password**, `supabase_flutter`. `env.json` gains
+  `SUPABASE_URL` and `SUPABASE_ANON_KEY` (the anon and publishable keys are the
+  same value; `Supabase.initialize` now takes `publishableKey`). The anon key is
+  safe to ship *because* every table is behind RLS — that is what makes the
+  policies load-bearing rather than decorative.
+- **Clearing `dirty` after a push is a compare-and-swap**
+  (`WHERE id = ? AND updated_at = ?`). If the user edits a row while its upload
+  is in flight, the swap misses and the row stays queued. Clearing it
+  unconditionally is precisely how that edit disappears forever.
+- **Pull is last-write-wins on `updated_at`**, per-table watermarks in
+  `local_settings`, and pulled rows land with `dirty = 0` so they don't bounce
+  straight back.
+- **Table order is load-bearing.** `PRAGMA foreign_keys = ON` locally, so both
+  directions run categories → todos → habits → habit_occurrences →
+  scheduled_blocks. One ordered `syncTables` list drives both, generically —
+  five hand-written pairs is how the tables quietly diverge.
+- **`local_date` / `occurrence_date` are `text` in Postgres too**, never `date`.
+  The invariant is that they never pass through a timezone.
+- Signing in as a *different* account clears the watermarks and marks every row
+  dirty, so the new account gets a full upload instead of nothing.
+
+**Known limit, documented not solved:** `updated_at` is device clock time, so
+two devices with skewed clocks can pick the wrong winner. Irrelevant at one
+device; a real fix needs server-assigned versions. Realtime is deliberately out
+— polling on open plus push-on-change is enough for one device.
+
 ### App blocker
 
 Native Kotlin behind a platform channel. There is **no Flutter package for this**
