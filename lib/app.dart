@@ -13,17 +13,31 @@ import 'repositories/category_repository.dart';
 import 'repositories/habit_repository.dart';
 import 'repositories/scheduled_block_repository.dart';
 import 'repositories/todo_repository.dart';
+import 'services/google/google_auth_service.dart';
+import 'services/google/google_sync_service.dart';
 
-class LockInApp extends StatelessWidget {
-  const LockInApp({super.key, required this.database});
+class BuzzeeApp extends StatelessWidget {
+  const BuzzeeApp({
+    super.key,
+    required this.database,
+    required this.auth,
+    required this.sync,
+  });
 
   final AppDatabase database;
+  final GoogleAuthService auth;
+  final GoogleSyncService sync;
 
   @override
   Widget build(BuildContext context) {
     return MultiRepositoryProvider(
       providers: [
         RepositoryProvider<AppDatabase>.value(value: database),
+        // Provided even when unconfigured. Every consumer checks
+        // GoogleAuthService.isConfigured, so the widget tree stays identical
+        // with and without credentials.
+        RepositoryProvider<GoogleAuthService>.value(value: auth),
+        RepositoryProvider<GoogleSyncService>.value(value: sync),
         RepositoryProvider<CategoryRepository>(
           create: (context) => CategoryRepository(context.read<AppDatabase>()),
         ),
@@ -58,7 +72,7 @@ class LockInApp extends StatelessWidget {
           ),
         ],
         child: MaterialApp(
-          title: 'LockIn',
+          title: 'Buzzee',
           theme: ThemeData(
             colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
           ),

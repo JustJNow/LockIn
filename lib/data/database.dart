@@ -130,6 +130,17 @@ class Habits extends Table with SyncMeta {
 
   BoolColumn get active => boolean().withDefault(const Constant(true))();
 
+  /// The single *recurring* Google event mirroring this habit, RRULE and all —
+  /// not one event per occurrence. Only habits with a `defaultTimeMinutes` get
+  /// one, since a recurring event needs a time. Individual occurrences the user
+  /// has moved become instance exceptions on this master.
+  TextColumn get googleEventId => text().nullable()();
+  TextColumn get googleCalendarId => text().nullable()();
+
+  /// Watermark for the Google pusher — see the note on
+  /// [ScheduledBlocks.googleSyncedAt].
+  DateTimeColumn get googleSyncedAt => dateTime().nullable()();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -192,6 +203,19 @@ class ScheduledBlocks extends Table with SyncMeta {
   TextColumn get googleEventId => text().nullable()();
   TextColumn get googleCalendarId => text().nullable()();
 
+  /// Watermark for the Google pusher, deliberately separate from [dirty].
+  ///
+  /// `dirty` belongs to the Supabase layer. If Google cleared it, a change
+  /// pushed to Google would never reach Supabase. A row needs pushing when
+  /// `google_synced_at IS NULL OR updated_at > google_synced_at`, which covers
+  /// creates, edits and tombstones with one predicate.
+  DateTimeColumn get googleSyncedAt => dateTime().nullable()();
+
+  /// All-day Google events (birthdays, OOO, multi-day trips) render in a strip
+  /// above the grid, not as a block spanning the whole column. A multi-day
+  /// event is stored as one row per day, all sharing one `googleEventId`.
+  BoolColumn get isAllDay => boolean().withDefault(const Constant(false))();
+
   @override
   Set<Column> get primaryKey => {id};
 
@@ -209,6 +233,21 @@ class ScheduledBlocks extends Table with SyncMeta {
 // ---------------------------------------------------------------------------
 // Local-only tables — never synced to Supabase
 // ---------------------------------------------------------------------------
+
+/// Device-local key/value scratch space for sync bookkeeping: the Google
+/// `nextSyncToken`, which calendar is mirrored, when the last pull ran, which
+/// account is connected.
+///
+/// Local-only and no SyncMeta by design — a sync token is meaningless on
+/// another device, and syncing the bookkeeping of a sync is a good way to lose
+/// data twice.
+class LocalSettings extends Table {
+  TextColumn get key => text()();
+  TextColumn get value => text()();
+
+  @override
+  Set<Column> get primaryKey => {key};
+}
 
 /// Quota rules enforced by the native Kotlin blocker module.
 /// Device-specific, so these deliberately carry no SyncMeta.
@@ -262,6 +301,7 @@ class CalendarBlock {
   final String? paletteKey;
   final String? categoryName;
   final bool isDone;
+  final bool isAllDay;
 
   const CalendarBlock({
     required this.id,
@@ -275,6 +315,7 @@ class CalendarBlock {
     required this.paletteKey,
     required this.categoryName,
     required this.isDone,
+    required this.isAllDay,
   });
 
   bool get isDraggable => source == BlockSource.local;
@@ -296,7 +337,8 @@ SELECT
     WHEN b.todo_id IS NOT NULL THEN (t.completed_at IS NOT NULL)
     WHEN b.habit_occurrence_id IS NOT NULL THEN (ho.status = 'done')
     ELSE 0
-  END AS is_done
+  END AS is_done,
+  b.is_all_day        AS is_all_day
 FROM scheduled_blocks b
 LEFT JOIN todos t
        ON t.id = b.todo_id AND t.deleted_at IS NULL
@@ -310,6 +352,7 @@ LEFT JOIN categories hc
        ON hc.id = h.category_id AND hc.deleted_at IS NULL
 WHERE b.deleted_at IS NULL
   AND b.local_date = ?1
+  AND b.is_all_day = ?2
 ORDER BY b.start_utc
 ''';
 
@@ -324,6 +367,7 @@ ORDER BY b.start_utc
     Habits,
     HabitOccurrences,
     ScheduledBlocks,
+    LocalSettings,
     BlockingRules,
     AppUsageSamples,
   ],
@@ -332,24 +376,70 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
+        onUpgrade: (m, from, to) async {
+          // v2: Google Calendar sync — mirror ids, push watermarks, an all-day
+          // flag, and somewhere to keep the sync token.
+          if (from < 2) {
+            await m.addColumn(habits, habits.googleEventId);
+            await m.addColumn(habits, habits.googleCalendarId);
+            await m.addColumn(habits, habits.googleSyncedAt);
+            await m.addColumn(scheduledBlocks, scheduledBlocks.googleSyncedAt);
+            await m.addColumn(scheduledBlocks, scheduledBlocks.isAllDay);
+            await m.createTable(localSettings);
+          }
+        },
         beforeOpen: (details) async {
           // SQLite ignores foreign keys unless this is enabled per connection.
           await customStatement('PRAGMA foreign_keys = ON');
         },
       );
 
+  // -- Local settings --------------------------------------------------------
+
+  Future<String?> readSetting(String key) async {
+    final row = await (select(localSettings)..where((s) => s.key.equals(key)))
+        .getSingleOrNull();
+    return row?.value;
+  }
+
+  Future<void> writeSetting(String key, String value) {
+    return into(localSettings).insertOnConflictUpdate(
+      LocalSettingsCompanion.insert(key: key, value: value),
+    );
+  }
+
+  Future<void> deleteSetting(String key) =>
+      (delete(localSettings)..where((s) => s.key.equals(key))).go();
+
   // -- Calendar ------------------------------------------------------------
 
-  /// Live day view. Re-emits on any write that touches the joined tables, so a
-  /// drag-and-drop updates the grid with no manual refresh.
-  Stream<List<CalendarBlock>> watchDay(String localDate) {
+  /// Live day view of *timed* blocks. Re-emits on any write that touches the
+  /// joined tables, so a drag-and-drop updates the grid with no manual refresh.
+  ///
+  /// All-day Google events are excluded — they'd otherwise render as a block
+  /// covering the entire column. See [watchAllDayEvents].
+  Stream<List<CalendarBlock>> watchDay(String localDate) =>
+      _watchBlocks(localDate, allDay: false);
+
+  /// All-day events on [localDate], for the strip above the grid. A multi-day
+  /// event contributes one row per day it spans.
+  Stream<List<CalendarBlock>> watchAllDayEvents(String localDate) =>
+      _watchBlocks(localDate, allDay: true);
+
+  Stream<List<CalendarBlock>> _watchBlocks(
+    String localDate, {
+    required bool allDay,
+  }) {
     return customSelect(
       _calendarBlockSql,
-      variables: [Variable.withString(localDate)],
+      variables: [
+        Variable.withString(localDate),
+        Variable.withBool(allDay),
+      ],
       readsFrom: {
         scheduledBlocks,
         todos,
@@ -373,6 +463,7 @@ class AppDatabase extends _$AppDatabase {
                   paletteKey: r.readNullable<String>('palette_key'),
                   categoryName: r.readNullable<String>('category_name'),
                   isDone: r.read<int>('is_done') != 0,
+                  isAllDay: r.read<int>('is_all_day') != 0,
                 ),
               )
               .toList(),

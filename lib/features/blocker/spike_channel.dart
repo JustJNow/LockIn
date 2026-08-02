@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 /// or writes BlockingRules/AppUsageSamples. Phase 6 replaces this with the
 /// real blocker's platform channel, not an extension of this one.
 class BlockerSpikeChannel {
-  static const _channel = MethodChannel('lockin/blocker_spike');
+  static const _channel = MethodChannel('buzzee/blocker_spike');
 
   static Future<bool> hasUsageAccess() async {
     final result = await _channel.invokeMethod<bool>('hasUsageAccess');

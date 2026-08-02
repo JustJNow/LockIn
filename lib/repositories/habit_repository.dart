@@ -63,10 +63,14 @@ class HabitRepository {
         );
   }
 
+  /// [defaultTimeMinutes] is minutes past local midnight, or null to leave the
+  /// habit unplaced. When set, generation pre-places each occurrence on the
+  /// grid at that time instead of dropping it in the tray.
   Future<void> create({
     required String title,
     required int durationMinutes,
     required String rrule,
+    int? defaultTimeMinutes,
     String? categoryId,
   }) async {
     await _db.into(_db.habits).insert(
@@ -75,17 +79,22 @@ class HabitRepository {
             title: title,
             durationMinutes: durationMinutes,
             rrule: rrule,
+            defaultTimeMinutes: Value(defaultTimeMinutes),
             categoryId: Value(categoryId),
           ),
         );
     await generateOccurrences(_db);
   }
 
+  /// Changing [defaultTimeMinutes] places upcoming occurrences that have never
+  /// been on the grid. Blocks the user has already positioned — or dragged
+  /// back to the tray — are left exactly where they are.
   Future<void> update(
     String id, {
     required String title,
     required int durationMinutes,
     required String rrule,
+    int? defaultTimeMinutes,
     String? categoryId,
     required bool active,
   }) async {
@@ -95,6 +104,7 @@ class HabitRepository {
         title: Value(title),
         durationMinutes: Value(durationMinutes),
         rrule: Value(rrule),
+        defaultTimeMinutes: Value(defaultTimeMinutes),
         categoryId: Value(categoryId),
         active: Value(active),
         updatedAt: Value(now),

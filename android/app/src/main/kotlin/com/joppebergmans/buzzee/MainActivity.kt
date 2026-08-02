@@ -1,4 +1,4 @@
-package com.joppebergmans.lockin
+package com.joppebergmans.buzzee
 
 import android.app.AppOpsManager
 import android.content.Intent
@@ -11,7 +11,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     // PHASE 2.5 SPIKE channel — throwaway, see SpikeForegroundDetector.kt.
     // Phase 6 replaces this with the real blocker's platform channel.
-    private val spikeChannelName = "lockin/blocker_spike"
+    private val spikeChannelName = "buzzee/blocker_spike"
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)

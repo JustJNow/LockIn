@@ -145,6 +145,10 @@ Three tabs: **Home**, **Calendar**, **Blocker**.
 - Occurrences are **materialised** for a rolling ~60-day window on app open, not
   computed from the RRULE at query time. This makes rescheduling a single
   instance a plain row update rather than a recurrence-exception mechanism.
+- A habit with a `default_time_minutes` has its upcoming occurrences pre-placed
+  on the grid; one without keeps landing in the tray. Auto-placement skips any
+  occurrence that has ever had a block, **tombstones included** — otherwise
+  every occurrence dragged back to the tray reappears at the next app open.
 - `status`: `pending` | `done` | `skipped`.
 - Streak rules:
   - Walk occurrence rows backwards by date. Because occurrences come from the
@@ -179,6 +183,40 @@ Three tabs: **Home**, **Calendar**, **Blocker**.
 - **External Google events must render on the grid as read-only blocks.**
   Without them the user will drop a todo on top of an existing meeting. This is
   why the integration is two-way from day one rather than write-only.
+
+#### As built (phase 4)
+
+Code lives in `lib/services/google/` plus `lib/repositories/google_sync_repository.dart`.
+Decisions worth not relitigating:
+
+- **Credentials.** `env.json` (gitignored) holds `WEB_CLIENT_ID` only — the
+  *web* OAuth client, passed as `serverClientId`. Android clients are matched
+  implicitly by package name plus signing SHA-1 and are never named in Dart. No
+  client secret belongs in the app.
+- **Echo suppression is the load-bearing part.** Pulls use `singleEvents: true`,
+  so our own pushes come back, and each habit's recurring master comes back
+  expanded into instances carrying `recurringEventId`. Both are filtered against
+  the set of locally-owned event ids. Miss either and every block doubles.
+- **One row per local day.** Multi-day and midnight-crossing events are split
+  into per-day segments clamped to day bounds, all sharing one
+  `google_event_id`. Mirror rows are therefore keyed on
+  `(google_event_id, local_date)`, never the id alone.
+- **All-day events go in a strip above the grid**, not on it — a 24-hour block
+  would blanket the column and make the day undroppable.
+- **`google_synced_at` is the push watermark, deliberately separate from
+  `dirty`.** `dirty` belongs to Supabase; if Google cleared it, changes pushed
+  to Google would never reach Supabase. Writing the watermark must never bump
+  `updated_at`, or the pusher loops on the same row forever.
+- **Refresh is an app-bar button, not pull-to-refresh.** The grid is already a
+  scroll view inside a whole-grid `DragTarget` inside the day-swipe detector; a
+  fourth vertical gesture competes with drag-to-schedule. Same polling trigger.
+- **A habit earns a recurring event only once it has a `default_time_minutes`.**
+  Occurrences the user has moved or skipped become instance exceptions
+  (`events.instances` then patch/cancel), never edits to the series. Habits with
+  no default time push their blocks as standalone events, like todos.
+- **Recurring writes carry the calendar's IANA `timeZone`**, read once from
+  `calendars.get('primary')` and cached in `local_settings`. Without it Google
+  evaluates the RRULE in UTC and an 08:00 habit slides an hour at DST.
 
 ### App blocker
 
@@ -259,18 +297,28 @@ is well-trodden.
 ## Commands
 
 ```bash
-# Codegen — required after any schema change
-dart run build_runner build --delete-conflicting-outputs
+# Codegen — required after any schema change.
+# --force-jit is load-bearing on Dart 3.10: build_runner AOT-compiles the build
+# script with `dart compile`, which refuses to run once any dependency in the
+# graph has a native build hook ("'dart compile' does not support build hooks").
+# --delete-conflicting-outputs was removed in build_runner 2.15 and is now a no-op.
+dart run build_runner build --force-jit
 
 # Verify
 dart analyze && flutter test
 
 # Run on connected device
-flutter run
+flutter run --dart-define-from-file=env.json
 
 # Release build for daily use (no debug banner, faster)
-flutter build apk --release
+flutter build apk --release --dart-define-from-file=env.json
 ```
+
+`env.json` is gitignored; copy `env.example.json` and fill it in. It currently
+holds only `WEB_CLIENT_ID` (the Google OAuth *web* client ID, used as
+`serverClientId`). Omitting the flag is safe — the app is local-first and simply
+hides the Google integration when the value is empty. `flutter test` never needs
+it.
 
 Run codegen and `dart analyze` after every schema change and fix what surfaces.
 Drift errors compound quickly; a plausible-looking schema whose generated

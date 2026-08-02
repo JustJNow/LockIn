@@ -13,6 +13,10 @@ class ScheduledBlockRepository {
   Stream<List<CalendarBlock>> watchDay(DateTime date) =>
       _db.watchDay(formatLocalDate(date));
 
+  /// All-day Google events on [date], for the strip above the grid.
+  Stream<List<CalendarBlock>> watchAllDayEvents(DateTime date) =>
+      _db.watchAllDayEvents(formatLocalDate(date));
+
   Future<void> scheduleTodo({
     required String todoId,
     required String title,

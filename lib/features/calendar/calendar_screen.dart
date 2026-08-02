@@ -1,6 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../services/google/google_auth_service.dart';
+import '../../services/google/google_sync_service.dart';
 import '../../utils/local_date.dart';
+import '../settings/google_account_sheet.dart';
+import 'all_day_strip.dart';
 import 'day_grid.dart';
 import 'tray.dart';
 
@@ -42,11 +47,13 @@ class _CalendarScreenState extends State<CalendarScreen> {
         title: Text(
           '${_monthLabels[_selectedDate.month - 1]} ${_selectedDate.day}, ${_selectedDate.year}',
         ),
+        actions: const [_GoogleActions()],
       ),
       body: Column(
         children: [
           _WeekdayStrip(selectedDate: _selectedDate, onSelect: _selectDate),
           const Divider(height: 1),
+          AllDayStrip(date: _selectedDate),
           Expanded(
             child: GestureDetector(
               onHorizontalDragEnd: (details) {
@@ -63,6 +70,75 @@ class _CalendarScreenState extends State<CalendarScreen> {
           Tray(date: _selectedDate),
         ],
       ),
+    );
+  }
+}
+
+/// Sync status and account access, in the app bar.
+///
+/// A refresh button rather than pull-to-refresh: the grid is already a
+/// scroll view inside a whole-grid `DragTarget` inside the day-swipe detector,
+/// and a fourth vertical gesture would compete with drag-to-schedule. Same
+/// polling trigger, no gesture arena to lose.
+class _GoogleActions extends StatelessWidget {
+  const _GoogleActions();
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = context.read<GoogleAuthService>();
+    if (!auth.isConfigured) return const SizedBox.shrink();
+
+    final sync = context.read<GoogleSyncService>();
+
+    return StreamBuilder<GoogleAccountState>(
+      stream: auth.stateChanges,
+      initialData: auth.state,
+      builder: (context, accountSnapshot) {
+        final connected = accountSnapshot.data?.authorized ?? false;
+
+        return StreamBuilder<GoogleSyncStatus>(
+          stream: sync.statusChanges,
+          initialData: sync.status,
+          builder: (context, syncSnapshot) {
+            final status = syncSnapshot.data!;
+            return Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (connected)
+                  if (status.syncing)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 16),
+                      child: SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    )
+                  else
+                    IconButton(
+                      tooltip: 'Sync with Google Calendar',
+                      icon: const Icon(Icons.sync),
+                      onPressed: sync.syncNow,
+                    ),
+                IconButton(
+                  tooltip: 'Google account',
+                  icon: Icon(
+                    status.lastError != null
+                        ? Icons.sync_problem
+                        : connected
+                            ? Icons.account_circle
+                            : Icons.account_circle_outlined,
+                    color: status.lastError != null
+                        ? Theme.of(context).colorScheme.error
+                        : null,
+                  ),
+                  onPressed: () => GoogleAccountSheet.show(context),
+                ),
+              ],
+            );
+          },
+        );
+      },
     );
   }
 }

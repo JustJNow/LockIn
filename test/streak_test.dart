@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lockin/data/database.dart';
+import 'package:buzzee/data/database.dart';
 
 void main() {
   group('computeStreak', () {

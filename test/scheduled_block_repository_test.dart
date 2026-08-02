@@ -2,8 +2,8 @@ import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lockin/data/database.dart';
-import 'package:lockin/repositories/scheduled_block_repository.dart';
+import 'package:buzzee/data/database.dart';
+import 'package:buzzee/repositories/scheduled_block_repository.dart';
 
 void main() {
   late AppDatabase db;

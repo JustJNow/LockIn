@@ -2,7 +2,7 @@ import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lockin/data/database.dart';
+import 'package:buzzee/data/database.dart';
 
 void main() {
   test('AppDatabase opens an in-memory database and is queryable', () async {

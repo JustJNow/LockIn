@@ -1269,6 +1269,40 @@ class $HabitsTable extends Habits with TableInfo<$HabitsTable, Habit> {
     ),
     defaultValue: const Constant(true),
   );
+  static const VerificationMeta _googleEventIdMeta = const VerificationMeta(
+    'googleEventId',
+  );
+  @override
+  late final GeneratedColumn<String> googleEventId = GeneratedColumn<String>(
+    'google_event_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _googleCalendarIdMeta = const VerificationMeta(
+    'googleCalendarId',
+  );
+  @override
+  late final GeneratedColumn<String> googleCalendarId = GeneratedColumn<String>(
+    'google_calendar_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _googleSyncedAtMeta = const VerificationMeta(
+    'googleSyncedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> googleSyncedAt =
+      GeneratedColumn<DateTime>(
+        'google_synced_at',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
   @override
   List<GeneratedColumn> get $columns => [
     createdAt,
@@ -1282,6 +1316,9 @@ class $HabitsTable extends Habits with TableInfo<$HabitsTable, Habit> {
     defaultTimeMinutes,
     categoryId,
     active,
+    googleEventId,
+    googleCalendarId,
+    googleSyncedAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1372,6 +1409,33 @@ class $HabitsTable extends Habits with TableInfo<$HabitsTable, Habit> {
         active.isAcceptableOrUnknown(data['active']!, _activeMeta),
       );
     }
+    if (data.containsKey('google_event_id')) {
+      context.handle(
+        _googleEventIdMeta,
+        googleEventId.isAcceptableOrUnknown(
+          data['google_event_id']!,
+          _googleEventIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('google_calendar_id')) {
+      context.handle(
+        _googleCalendarIdMeta,
+        googleCalendarId.isAcceptableOrUnknown(
+          data['google_calendar_id']!,
+          _googleCalendarIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('google_synced_at')) {
+      context.handle(
+        _googleSyncedAtMeta,
+        googleSyncedAt.isAcceptableOrUnknown(
+          data['google_synced_at']!,
+          _googleSyncedAtMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -1425,6 +1489,18 @@ class $HabitsTable extends Habits with TableInfo<$HabitsTable, Habit> {
         DriftSqlType.bool,
         data['${effectivePrefix}active'],
       )!,
+      googleEventId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}google_event_id'],
+      ),
+      googleCalendarId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}google_calendar_id'],
+      ),
+      googleSyncedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}google_synced_at'],
+      ),
     );
   }
 
@@ -1451,6 +1527,17 @@ class Habit extends DataClass implements Insertable<Habit> {
   final int? defaultTimeMinutes;
   final String? categoryId;
   final bool active;
+
+  /// The single *recurring* Google event mirroring this habit, RRULE and all —
+  /// not one event per occurrence. Only habits with a `defaultTimeMinutes` get
+  /// one, since a recurring event needs a time. Individual occurrences the user
+  /// has moved become instance exceptions on this master.
+  final String? googleEventId;
+  final String? googleCalendarId;
+
+  /// Watermark for the Google pusher — see the note on
+  /// [ScheduledBlocks.googleSyncedAt].
+  final DateTime? googleSyncedAt;
   const Habit({
     required this.createdAt,
     required this.updatedAt,
@@ -1463,6 +1550,9 @@ class Habit extends DataClass implements Insertable<Habit> {
     this.defaultTimeMinutes,
     this.categoryId,
     required this.active,
+    this.googleEventId,
+    this.googleCalendarId,
+    this.googleSyncedAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1484,6 +1574,15 @@ class Habit extends DataClass implements Insertable<Habit> {
       map['category_id'] = Variable<String>(categoryId);
     }
     map['active'] = Variable<bool>(active);
+    if (!nullToAbsent || googleEventId != null) {
+      map['google_event_id'] = Variable<String>(googleEventId);
+    }
+    if (!nullToAbsent || googleCalendarId != null) {
+      map['google_calendar_id'] = Variable<String>(googleCalendarId);
+    }
+    if (!nullToAbsent || googleSyncedAt != null) {
+      map['google_synced_at'] = Variable<DateTime>(googleSyncedAt);
+    }
     return map;
   }
 
@@ -1506,6 +1605,15 @@ class Habit extends DataClass implements Insertable<Habit> {
           ? const Value.absent()
           : Value(categoryId),
       active: Value(active),
+      googleEventId: googleEventId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(googleEventId),
+      googleCalendarId: googleCalendarId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(googleCalendarId),
+      googleSyncedAt: googleSyncedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(googleSyncedAt),
     );
   }
 
@@ -1526,6 +1634,9 @@ class Habit extends DataClass implements Insertable<Habit> {
       defaultTimeMinutes: serializer.fromJson<int?>(json['defaultTimeMinutes']),
       categoryId: serializer.fromJson<String?>(json['categoryId']),
       active: serializer.fromJson<bool>(json['active']),
+      googleEventId: serializer.fromJson<String?>(json['googleEventId']),
+      googleCalendarId: serializer.fromJson<String?>(json['googleCalendarId']),
+      googleSyncedAt: serializer.fromJson<DateTime?>(json['googleSyncedAt']),
     );
   }
   @override
@@ -1543,6 +1654,9 @@ class Habit extends DataClass implements Insertable<Habit> {
       'defaultTimeMinutes': serializer.toJson<int?>(defaultTimeMinutes),
       'categoryId': serializer.toJson<String?>(categoryId),
       'active': serializer.toJson<bool>(active),
+      'googleEventId': serializer.toJson<String?>(googleEventId),
+      'googleCalendarId': serializer.toJson<String?>(googleCalendarId),
+      'googleSyncedAt': serializer.toJson<DateTime?>(googleSyncedAt),
     };
   }
 
@@ -1558,6 +1672,9 @@ class Habit extends DataClass implements Insertable<Habit> {
     Value<int?> defaultTimeMinutes = const Value.absent(),
     Value<String?> categoryId = const Value.absent(),
     bool? active,
+    Value<String?> googleEventId = const Value.absent(),
+    Value<String?> googleCalendarId = const Value.absent(),
+    Value<DateTime?> googleSyncedAt = const Value.absent(),
   }) => Habit(
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -1572,6 +1689,15 @@ class Habit extends DataClass implements Insertable<Habit> {
         : this.defaultTimeMinutes,
     categoryId: categoryId.present ? categoryId.value : this.categoryId,
     active: active ?? this.active,
+    googleEventId: googleEventId.present
+        ? googleEventId.value
+        : this.googleEventId,
+    googleCalendarId: googleCalendarId.present
+        ? googleCalendarId.value
+        : this.googleCalendarId,
+    googleSyncedAt: googleSyncedAt.present
+        ? googleSyncedAt.value
+        : this.googleSyncedAt,
   );
   Habit copyWithCompanion(HabitsCompanion data) {
     return Habit(
@@ -1592,6 +1718,15 @@ class Habit extends DataClass implements Insertable<Habit> {
           ? data.categoryId.value
           : this.categoryId,
       active: data.active.present ? data.active.value : this.active,
+      googleEventId: data.googleEventId.present
+          ? data.googleEventId.value
+          : this.googleEventId,
+      googleCalendarId: data.googleCalendarId.present
+          ? data.googleCalendarId.value
+          : this.googleCalendarId,
+      googleSyncedAt: data.googleSyncedAt.present
+          ? data.googleSyncedAt.value
+          : this.googleSyncedAt,
     );
   }
 
@@ -1608,7 +1743,10 @@ class Habit extends DataClass implements Insertable<Habit> {
           ..write('rrule: $rrule, ')
           ..write('defaultTimeMinutes: $defaultTimeMinutes, ')
           ..write('categoryId: $categoryId, ')
-          ..write('active: $active')
+          ..write('active: $active, ')
+          ..write('googleEventId: $googleEventId, ')
+          ..write('googleCalendarId: $googleCalendarId, ')
+          ..write('googleSyncedAt: $googleSyncedAt')
           ..write(')'))
         .toString();
   }
@@ -1626,6 +1764,9 @@ class Habit extends DataClass implements Insertable<Habit> {
     defaultTimeMinutes,
     categoryId,
     active,
+    googleEventId,
+    googleCalendarId,
+    googleSyncedAt,
   );
   @override
   bool operator ==(Object other) =>
@@ -1641,7 +1782,10 @@ class Habit extends DataClass implements Insertable<Habit> {
           other.rrule == this.rrule &&
           other.defaultTimeMinutes == this.defaultTimeMinutes &&
           other.categoryId == this.categoryId &&
-          other.active == this.active);
+          other.active == this.active &&
+          other.googleEventId == this.googleEventId &&
+          other.googleCalendarId == this.googleCalendarId &&
+          other.googleSyncedAt == this.googleSyncedAt);
 }
 
 class HabitsCompanion extends UpdateCompanion<Habit> {
@@ -1656,6 +1800,9 @@ class HabitsCompanion extends UpdateCompanion<Habit> {
   final Value<int?> defaultTimeMinutes;
   final Value<String?> categoryId;
   final Value<bool> active;
+  final Value<String?> googleEventId;
+  final Value<String?> googleCalendarId;
+  final Value<DateTime?> googleSyncedAt;
   final Value<int> rowid;
   const HabitsCompanion({
     this.createdAt = const Value.absent(),
@@ -1669,6 +1816,9 @@ class HabitsCompanion extends UpdateCompanion<Habit> {
     this.defaultTimeMinutes = const Value.absent(),
     this.categoryId = const Value.absent(),
     this.active = const Value.absent(),
+    this.googleEventId = const Value.absent(),
+    this.googleCalendarId = const Value.absent(),
+    this.googleSyncedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   HabitsCompanion.insert({
@@ -1683,6 +1833,9 @@ class HabitsCompanion extends UpdateCompanion<Habit> {
     this.defaultTimeMinutes = const Value.absent(),
     this.categoryId = const Value.absent(),
     this.active = const Value.absent(),
+    this.googleEventId = const Value.absent(),
+    this.googleCalendarId = const Value.absent(),
+    this.googleSyncedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        title = Value(title),
@@ -1700,6 +1853,9 @@ class HabitsCompanion extends UpdateCompanion<Habit> {
     Expression<int>? defaultTimeMinutes,
     Expression<String>? categoryId,
     Expression<bool>? active,
+    Expression<String>? googleEventId,
+    Expression<String>? googleCalendarId,
+    Expression<DateTime>? googleSyncedAt,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1715,6 +1871,9 @@ class HabitsCompanion extends UpdateCompanion<Habit> {
         'default_time_minutes': defaultTimeMinutes,
       if (categoryId != null) 'category_id': categoryId,
       if (active != null) 'active': active,
+      if (googleEventId != null) 'google_event_id': googleEventId,
+      if (googleCalendarId != null) 'google_calendar_id': googleCalendarId,
+      if (googleSyncedAt != null) 'google_synced_at': googleSyncedAt,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1731,6 +1890,9 @@ class HabitsCompanion extends UpdateCompanion<Habit> {
     Value<int?>? defaultTimeMinutes,
     Value<String?>? categoryId,
     Value<bool>? active,
+    Value<String?>? googleEventId,
+    Value<String?>? googleCalendarId,
+    Value<DateTime?>? googleSyncedAt,
     Value<int>? rowid,
   }) {
     return HabitsCompanion(
@@ -1745,6 +1907,9 @@ class HabitsCompanion extends UpdateCompanion<Habit> {
       defaultTimeMinutes: defaultTimeMinutes ?? this.defaultTimeMinutes,
       categoryId: categoryId ?? this.categoryId,
       active: active ?? this.active,
+      googleEventId: googleEventId ?? this.googleEventId,
+      googleCalendarId: googleCalendarId ?? this.googleCalendarId,
+      googleSyncedAt: googleSyncedAt ?? this.googleSyncedAt,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1785,6 +1950,15 @@ class HabitsCompanion extends UpdateCompanion<Habit> {
     if (active.present) {
       map['active'] = Variable<bool>(active.value);
     }
+    if (googleEventId.present) {
+      map['google_event_id'] = Variable<String>(googleEventId.value);
+    }
+    if (googleCalendarId.present) {
+      map['google_calendar_id'] = Variable<String>(googleCalendarId.value);
+    }
+    if (googleSyncedAt.present) {
+      map['google_synced_at'] = Variable<DateTime>(googleSyncedAt.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1805,6 +1979,9 @@ class HabitsCompanion extends UpdateCompanion<Habit> {
           ..write('defaultTimeMinutes: $defaultTimeMinutes, ')
           ..write('categoryId: $categoryId, ')
           ..write('active: $active, ')
+          ..write('googleEventId: $googleEventId, ')
+          ..write('googleCalendarId: $googleCalendarId, ')
+          ..write('googleSyncedAt: $googleSyncedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -2564,6 +2741,33 @@ class $ScheduledBlocksTable extends ScheduledBlocks
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _googleSyncedAtMeta = const VerificationMeta(
+    'googleSyncedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> googleSyncedAt =
+      GeneratedColumn<DateTime>(
+        'google_synced_at',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _isAllDayMeta = const VerificationMeta(
+    'isAllDay',
+  );
+  @override
+  late final GeneratedColumn<bool> isAllDay = GeneratedColumn<bool>(
+    'is_all_day',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_all_day" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     createdAt,
@@ -2580,6 +2784,8 @@ class $ScheduledBlocksTable extends ScheduledBlocks
     localDate,
     googleEventId,
     googleCalendarId,
+    googleSyncedAt,
+    isAllDay,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -2687,6 +2893,21 @@ class $ScheduledBlocksTable extends ScheduledBlocks
         ),
       );
     }
+    if (data.containsKey('google_synced_at')) {
+      context.handle(
+        _googleSyncedAtMeta,
+        googleSyncedAt.isAcceptableOrUnknown(
+          data['google_synced_at']!,
+          _googleSyncedAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('is_all_day')) {
+      context.handle(
+        _isAllDayMeta,
+        isAllDay.isAcceptableOrUnknown(data['is_all_day']!, _isAllDayMeta),
+      );
+    }
     return context;
   }
 
@@ -2754,6 +2975,14 @@ class $ScheduledBlocksTable extends ScheduledBlocks
         DriftSqlType.string,
         data['${effectivePrefix}google_calendar_id'],
       ),
+      googleSyncedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}google_synced_at'],
+      ),
+      isAllDay: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_all_day'],
+      )!,
     );
   }
 
@@ -2789,6 +3018,19 @@ class ScheduledBlock extends DataClass implements Insertable<ScheduledBlock> {
   final String localDate;
   final String? googleEventId;
   final String? googleCalendarId;
+
+  /// Watermark for the Google pusher, deliberately separate from [dirty].
+  ///
+  /// `dirty` belongs to the Supabase layer. If Google cleared it, a change
+  /// pushed to Google would never reach Supabase. A row needs pushing when
+  /// `google_synced_at IS NULL OR updated_at > google_synced_at`, which covers
+  /// creates, edits and tombstones with one predicate.
+  final DateTime? googleSyncedAt;
+
+  /// All-day Google events (birthdays, OOO, multi-day trips) render in a strip
+  /// above the grid, not as a block spanning the whole column. A multi-day
+  /// event is stored as one row per day, all sharing one `googleEventId`.
+  final bool isAllDay;
   const ScheduledBlock({
     required this.createdAt,
     required this.updatedAt,
@@ -2804,6 +3046,8 @@ class ScheduledBlock extends DataClass implements Insertable<ScheduledBlock> {
     required this.localDate,
     this.googleEventId,
     this.googleCalendarId,
+    this.googleSyncedAt,
+    required this.isAllDay,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2836,6 +3080,10 @@ class ScheduledBlock extends DataClass implements Insertable<ScheduledBlock> {
     if (!nullToAbsent || googleCalendarId != null) {
       map['google_calendar_id'] = Variable<String>(googleCalendarId);
     }
+    if (!nullToAbsent || googleSyncedAt != null) {
+      map['google_synced_at'] = Variable<DateTime>(googleSyncedAt);
+    }
+    map['is_all_day'] = Variable<bool>(isAllDay);
     return map;
   }
 
@@ -2865,6 +3113,10 @@ class ScheduledBlock extends DataClass implements Insertable<ScheduledBlock> {
       googleCalendarId: googleCalendarId == null && nullToAbsent
           ? const Value.absent()
           : Value(googleCalendarId),
+      googleSyncedAt: googleSyncedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(googleSyncedAt),
+      isAllDay: Value(isAllDay),
     );
   }
 
@@ -2892,6 +3144,8 @@ class ScheduledBlock extends DataClass implements Insertable<ScheduledBlock> {
       localDate: serializer.fromJson<String>(json['localDate']),
       googleEventId: serializer.fromJson<String?>(json['googleEventId']),
       googleCalendarId: serializer.fromJson<String?>(json['googleCalendarId']),
+      googleSyncedAt: serializer.fromJson<DateTime?>(json['googleSyncedAt']),
+      isAllDay: serializer.fromJson<bool>(json['isAllDay']),
     );
   }
   @override
@@ -2914,6 +3168,8 @@ class ScheduledBlock extends DataClass implements Insertable<ScheduledBlock> {
       'localDate': serializer.toJson<String>(localDate),
       'googleEventId': serializer.toJson<String?>(googleEventId),
       'googleCalendarId': serializer.toJson<String?>(googleCalendarId),
+      'googleSyncedAt': serializer.toJson<DateTime?>(googleSyncedAt),
+      'isAllDay': serializer.toJson<bool>(isAllDay),
     };
   }
 
@@ -2932,6 +3188,8 @@ class ScheduledBlock extends DataClass implements Insertable<ScheduledBlock> {
     String? localDate,
     Value<String?> googleEventId = const Value.absent(),
     Value<String?> googleCalendarId = const Value.absent(),
+    Value<DateTime?> googleSyncedAt = const Value.absent(),
+    bool? isAllDay,
   }) => ScheduledBlock(
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -2953,6 +3211,10 @@ class ScheduledBlock extends DataClass implements Insertable<ScheduledBlock> {
     googleCalendarId: googleCalendarId.present
         ? googleCalendarId.value
         : this.googleCalendarId,
+    googleSyncedAt: googleSyncedAt.present
+        ? googleSyncedAt.value
+        : this.googleSyncedAt,
+    isAllDay: isAllDay ?? this.isAllDay,
   );
   ScheduledBlock copyWithCompanion(ScheduledBlocksCompanion data) {
     return ScheduledBlock(
@@ -2976,6 +3238,10 @@ class ScheduledBlock extends DataClass implements Insertable<ScheduledBlock> {
       googleCalendarId: data.googleCalendarId.present
           ? data.googleCalendarId.value
           : this.googleCalendarId,
+      googleSyncedAt: data.googleSyncedAt.present
+          ? data.googleSyncedAt.value
+          : this.googleSyncedAt,
+      isAllDay: data.isAllDay.present ? data.isAllDay.value : this.isAllDay,
     );
   }
 
@@ -2995,7 +3261,9 @@ class ScheduledBlock extends DataClass implements Insertable<ScheduledBlock> {
           ..write('endUtc: $endUtc, ')
           ..write('localDate: $localDate, ')
           ..write('googleEventId: $googleEventId, ')
-          ..write('googleCalendarId: $googleCalendarId')
+          ..write('googleCalendarId: $googleCalendarId, ')
+          ..write('googleSyncedAt: $googleSyncedAt, ')
+          ..write('isAllDay: $isAllDay')
           ..write(')'))
         .toString();
   }
@@ -3016,6 +3284,8 @@ class ScheduledBlock extends DataClass implements Insertable<ScheduledBlock> {
     localDate,
     googleEventId,
     googleCalendarId,
+    googleSyncedAt,
+    isAllDay,
   );
   @override
   bool operator ==(Object other) =>
@@ -3034,7 +3304,9 @@ class ScheduledBlock extends DataClass implements Insertable<ScheduledBlock> {
           other.endUtc == this.endUtc &&
           other.localDate == this.localDate &&
           other.googleEventId == this.googleEventId &&
-          other.googleCalendarId == this.googleCalendarId);
+          other.googleCalendarId == this.googleCalendarId &&
+          other.googleSyncedAt == this.googleSyncedAt &&
+          other.isAllDay == this.isAllDay);
 }
 
 class ScheduledBlocksCompanion extends UpdateCompanion<ScheduledBlock> {
@@ -3052,6 +3324,8 @@ class ScheduledBlocksCompanion extends UpdateCompanion<ScheduledBlock> {
   final Value<String> localDate;
   final Value<String?> googleEventId;
   final Value<String?> googleCalendarId;
+  final Value<DateTime?> googleSyncedAt;
+  final Value<bool> isAllDay;
   final Value<int> rowid;
   const ScheduledBlocksCompanion({
     this.createdAt = const Value.absent(),
@@ -3068,6 +3342,8 @@ class ScheduledBlocksCompanion extends UpdateCompanion<ScheduledBlock> {
     this.localDate = const Value.absent(),
     this.googleEventId = const Value.absent(),
     this.googleCalendarId = const Value.absent(),
+    this.googleSyncedAt = const Value.absent(),
+    this.isAllDay = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ScheduledBlocksCompanion.insert({
@@ -3085,6 +3361,8 @@ class ScheduledBlocksCompanion extends UpdateCompanion<ScheduledBlock> {
     required String localDate,
     this.googleEventId = const Value.absent(),
     this.googleCalendarId = const Value.absent(),
+    this.googleSyncedAt = const Value.absent(),
+    this.isAllDay = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        source = Value(source),
@@ -3107,6 +3385,8 @@ class ScheduledBlocksCompanion extends UpdateCompanion<ScheduledBlock> {
     Expression<String>? localDate,
     Expression<String>? googleEventId,
     Expression<String>? googleCalendarId,
+    Expression<DateTime>? googleSyncedAt,
+    Expression<bool>? isAllDay,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -3124,6 +3404,8 @@ class ScheduledBlocksCompanion extends UpdateCompanion<ScheduledBlock> {
       if (localDate != null) 'local_date': localDate,
       if (googleEventId != null) 'google_event_id': googleEventId,
       if (googleCalendarId != null) 'google_calendar_id': googleCalendarId,
+      if (googleSyncedAt != null) 'google_synced_at': googleSyncedAt,
+      if (isAllDay != null) 'is_all_day': isAllDay,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -3143,6 +3425,8 @@ class ScheduledBlocksCompanion extends UpdateCompanion<ScheduledBlock> {
     Value<String>? localDate,
     Value<String?>? googleEventId,
     Value<String?>? googleCalendarId,
+    Value<DateTime?>? googleSyncedAt,
+    Value<bool>? isAllDay,
     Value<int>? rowid,
   }) {
     return ScheduledBlocksCompanion(
@@ -3160,6 +3444,8 @@ class ScheduledBlocksCompanion extends UpdateCompanion<ScheduledBlock> {
       localDate: localDate ?? this.localDate,
       googleEventId: googleEventId ?? this.googleEventId,
       googleCalendarId: googleCalendarId ?? this.googleCalendarId,
+      googleSyncedAt: googleSyncedAt ?? this.googleSyncedAt,
+      isAllDay: isAllDay ?? this.isAllDay,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -3211,6 +3497,12 @@ class ScheduledBlocksCompanion extends UpdateCompanion<ScheduledBlock> {
     if (googleCalendarId.present) {
       map['google_calendar_id'] = Variable<String>(googleCalendarId.value);
     }
+    if (googleSyncedAt.present) {
+      map['google_synced_at'] = Variable<DateTime>(googleSyncedAt.value);
+    }
+    if (isAllDay.present) {
+      map['is_all_day'] = Variable<bool>(isAllDay.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -3234,6 +3526,216 @@ class ScheduledBlocksCompanion extends UpdateCompanion<ScheduledBlock> {
           ..write('localDate: $localDate, ')
           ..write('googleEventId: $googleEventId, ')
           ..write('googleCalendarId: $googleCalendarId, ')
+          ..write('googleSyncedAt: $googleSyncedAt, ')
+          ..write('isAllDay: $isAllDay, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $LocalSettingsTable extends LocalSettings
+    with TableInfo<$LocalSettingsTable, LocalSetting> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $LocalSettingsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _keyMeta = const VerificationMeta('key');
+  @override
+  late final GeneratedColumn<String> key = GeneratedColumn<String>(
+    'key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _valueMeta = const VerificationMeta('value');
+  @override
+  late final GeneratedColumn<String> value = GeneratedColumn<String>(
+    'value',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [key, value];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'local_settings';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<LocalSetting> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('key')) {
+      context.handle(
+        _keyMeta,
+        key.isAcceptableOrUnknown(data['key']!, _keyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_keyMeta);
+    }
+    if (data.containsKey('value')) {
+      context.handle(
+        _valueMeta,
+        value.isAcceptableOrUnknown(data['value']!, _valueMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_valueMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {key};
+  @override
+  LocalSetting map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return LocalSetting(
+      key: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}key'],
+      )!,
+      value: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}value'],
+      )!,
+    );
+  }
+
+  @override
+  $LocalSettingsTable createAlias(String alias) {
+    return $LocalSettingsTable(attachedDatabase, alias);
+  }
+}
+
+class LocalSetting extends DataClass implements Insertable<LocalSetting> {
+  final String key;
+  final String value;
+  const LocalSetting({required this.key, required this.value});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['key'] = Variable<String>(key);
+    map['value'] = Variable<String>(value);
+    return map;
+  }
+
+  LocalSettingsCompanion toCompanion(bool nullToAbsent) {
+    return LocalSettingsCompanion(key: Value(key), value: Value(value));
+  }
+
+  factory LocalSetting.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return LocalSetting(
+      key: serializer.fromJson<String>(json['key']),
+      value: serializer.fromJson<String>(json['value']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'key': serializer.toJson<String>(key),
+      'value': serializer.toJson<String>(value),
+    };
+  }
+
+  LocalSetting copyWith({String? key, String? value}) =>
+      LocalSetting(key: key ?? this.key, value: value ?? this.value);
+  LocalSetting copyWithCompanion(LocalSettingsCompanion data) {
+    return LocalSetting(
+      key: data.key.present ? data.key.value : this.key,
+      value: data.value.present ? data.value.value : this.value,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalSetting(')
+          ..write('key: $key, ')
+          ..write('value: $value')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(key, value);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is LocalSetting &&
+          other.key == this.key &&
+          other.value == this.value);
+}
+
+class LocalSettingsCompanion extends UpdateCompanion<LocalSetting> {
+  final Value<String> key;
+  final Value<String> value;
+  final Value<int> rowid;
+  const LocalSettingsCompanion({
+    this.key = const Value.absent(),
+    this.value = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  LocalSettingsCompanion.insert({
+    required String key,
+    required String value,
+    this.rowid = const Value.absent(),
+  }) : key = Value(key),
+       value = Value(value);
+  static Insertable<LocalSetting> custom({
+    Expression<String>? key,
+    Expression<String>? value,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (key != null) 'key': key,
+      if (value != null) 'value': value,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  LocalSettingsCompanion copyWith({
+    Value<String>? key,
+    Value<String>? value,
+    Value<int>? rowid,
+  }) {
+    return LocalSettingsCompanion(
+      key: key ?? this.key,
+      value: value ?? this.value,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (key.present) {
+      map['key'] = Variable<String>(key.value);
+    }
+    if (value.present) {
+      map['value'] = Variable<String>(value.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalSettingsCompanion(')
+          ..write('key: $key, ')
+          ..write('value: $value, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -3965,6 +4467,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $ScheduledBlocksTable scheduledBlocks = $ScheduledBlocksTable(
     this,
   );
+  late final $LocalSettingsTable localSettings = $LocalSettingsTable(this);
   late final $BlockingRulesTable blockingRules = $BlockingRulesTable(this);
   late final $AppUsageSamplesTable appUsageSamples = $AppUsageSamplesTable(
     this,
@@ -4003,6 +4506,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     habits,
     habitOccurrences,
     scheduledBlocks,
+    localSettings,
     blockingRules,
     appUsageSamples,
     idxTodosCategory,
@@ -4975,6 +5479,9 @@ typedef $$HabitsTableCreateCompanionBuilder =
       Value<int?> defaultTimeMinutes,
       Value<String?> categoryId,
       Value<bool> active,
+      Value<String?> googleEventId,
+      Value<String?> googleCalendarId,
+      Value<DateTime?> googleSyncedAt,
       Value<int> rowid,
     });
 typedef $$HabitsTableUpdateCompanionBuilder =
@@ -4990,6 +5497,9 @@ typedef $$HabitsTableUpdateCompanionBuilder =
       Value<int?> defaultTimeMinutes,
       Value<String?> categoryId,
       Value<bool> active,
+      Value<String?> googleEventId,
+      Value<String?> googleCalendarId,
+      Value<DateTime?> googleSyncedAt,
       Value<int> rowid,
     });
 
@@ -5091,6 +5601,21 @@ class $$HabitsTableFilterComposer
 
   ColumnFilters<bool> get active => $composableBuilder(
     column: $table.active,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get googleEventId => $composableBuilder(
+    column: $table.googleEventId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get googleCalendarId => $composableBuilder(
+    column: $table.googleCalendarId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get googleSyncedAt => $composableBuilder(
+    column: $table.googleSyncedAt,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -5202,6 +5727,21 @@ class $$HabitsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get googleEventId => $composableBuilder(
+    column: $table.googleEventId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get googleCalendarId => $composableBuilder(
+    column: $table.googleCalendarId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get googleSyncedAt => $composableBuilder(
+    column: $table.googleSyncedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$CategoriesTableOrderingComposer get categoryId {
     final $$CategoriesTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -5268,6 +5808,21 @@ class $$HabitsTableAnnotationComposer
 
   GeneratedColumn<bool> get active =>
       $composableBuilder(column: $table.active, builder: (column) => column);
+
+  GeneratedColumn<String> get googleEventId => $composableBuilder(
+    column: $table.googleEventId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get googleCalendarId => $composableBuilder(
+    column: $table.googleCalendarId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get googleSyncedAt => $composableBuilder(
+    column: $table.googleSyncedAt,
+    builder: (column) => column,
+  );
 
   $$CategoriesTableAnnotationComposer get categoryId {
     final $$CategoriesTableAnnotationComposer composer = $composerBuilder(
@@ -5357,6 +5912,9 @@ class $$HabitsTableTableManager
                 Value<int?> defaultTimeMinutes = const Value.absent(),
                 Value<String?> categoryId = const Value.absent(),
                 Value<bool> active = const Value.absent(),
+                Value<String?> googleEventId = const Value.absent(),
+                Value<String?> googleCalendarId = const Value.absent(),
+                Value<DateTime?> googleSyncedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => HabitsCompanion(
                 createdAt: createdAt,
@@ -5370,6 +5928,9 @@ class $$HabitsTableTableManager
                 defaultTimeMinutes: defaultTimeMinutes,
                 categoryId: categoryId,
                 active: active,
+                googleEventId: googleEventId,
+                googleCalendarId: googleCalendarId,
+                googleSyncedAt: googleSyncedAt,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -5385,6 +5946,9 @@ class $$HabitsTableTableManager
                 Value<int?> defaultTimeMinutes = const Value.absent(),
                 Value<String?> categoryId = const Value.absent(),
                 Value<bool> active = const Value.absent(),
+                Value<String?> googleEventId = const Value.absent(),
+                Value<String?> googleCalendarId = const Value.absent(),
+                Value<DateTime?> googleSyncedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => HabitsCompanion.insert(
                 createdAt: createdAt,
@@ -5398,6 +5962,9 @@ class $$HabitsTableTableManager
                 defaultTimeMinutes: defaultTimeMinutes,
                 categoryId: categoryId,
                 active: active,
+                googleEventId: googleEventId,
+                googleCalendarId: googleCalendarId,
+                googleSyncedAt: googleSyncedAt,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -6008,6 +6575,8 @@ typedef $$ScheduledBlocksTableCreateCompanionBuilder =
       required String localDate,
       Value<String?> googleEventId,
       Value<String?> googleCalendarId,
+      Value<DateTime?> googleSyncedAt,
+      Value<bool> isAllDay,
       Value<int> rowid,
     });
 typedef $$ScheduledBlocksTableUpdateCompanionBuilder =
@@ -6026,6 +6595,8 @@ typedef $$ScheduledBlocksTableUpdateCompanionBuilder =
       Value<String> localDate,
       Value<String?> googleEventId,
       Value<String?> googleCalendarId,
+      Value<DateTime?> googleSyncedAt,
+      Value<bool> isAllDay,
       Value<int> rowid,
     });
 
@@ -6145,6 +6716,16 @@ class $$ScheduledBlocksTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<DateTime> get googleSyncedAt => $composableBuilder(
+    column: $table.googleSyncedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isAllDay => $composableBuilder(
+    column: $table.isAllDay,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$TodosTableFilterComposer get todoId {
     final $$TodosTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -6261,6 +6842,16 @@ class $$ScheduledBlocksTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<DateTime> get googleSyncedAt => $composableBuilder(
+    column: $table.googleSyncedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isAllDay => $composableBuilder(
+    column: $table.isAllDay,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$TodosTableOrderingComposer get todoId {
     final $$TodosTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -6357,6 +6948,14 @@ class $$ScheduledBlocksTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<DateTime> get googleSyncedAt => $composableBuilder(
+    column: $table.googleSyncedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get isAllDay =>
+      $composableBuilder(column: $table.isAllDay, builder: (column) => column);
+
   $$TodosTableAnnotationComposer get todoId {
     final $$TodosTableAnnotationComposer composer = $composerBuilder(
       composer: this,
@@ -6448,6 +7047,8 @@ class $$ScheduledBlocksTableTableManager
                 Value<String> localDate = const Value.absent(),
                 Value<String?> googleEventId = const Value.absent(),
                 Value<String?> googleCalendarId = const Value.absent(),
+                Value<DateTime?> googleSyncedAt = const Value.absent(),
+                Value<bool> isAllDay = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ScheduledBlocksCompanion(
                 createdAt: createdAt,
@@ -6464,6 +7065,8 @@ class $$ScheduledBlocksTableTableManager
                 localDate: localDate,
                 googleEventId: googleEventId,
                 googleCalendarId: googleCalendarId,
+                googleSyncedAt: googleSyncedAt,
+                isAllDay: isAllDay,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -6482,6 +7085,8 @@ class $$ScheduledBlocksTableTableManager
                 required String localDate,
                 Value<String?> googleEventId = const Value.absent(),
                 Value<String?> googleCalendarId = const Value.absent(),
+                Value<DateTime?> googleSyncedAt = const Value.absent(),
+                Value<bool> isAllDay = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ScheduledBlocksCompanion.insert(
                 createdAt: createdAt,
@@ -6498,6 +7103,8 @@ class $$ScheduledBlocksTableTableManager
                 localDate: localDate,
                 googleEventId: googleEventId,
                 googleCalendarId: googleCalendarId,
+                googleSyncedAt: googleSyncedAt,
+                isAllDay: isAllDay,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -6583,6 +7190,146 @@ typedef $$ScheduledBlocksTableProcessedTableManager =
       (ScheduledBlock, $$ScheduledBlocksTableReferences),
       ScheduledBlock,
       PrefetchHooks Function({bool todoId, bool habitOccurrenceId})
+    >;
+typedef $$LocalSettingsTableCreateCompanionBuilder =
+    LocalSettingsCompanion Function({
+      required String key,
+      required String value,
+      Value<int> rowid,
+    });
+typedef $$LocalSettingsTableUpdateCompanionBuilder =
+    LocalSettingsCompanion Function({
+      Value<String> key,
+      Value<String> value,
+      Value<int> rowid,
+    });
+
+class $$LocalSettingsTableFilterComposer
+    extends Composer<_$AppDatabase, $LocalSettingsTable> {
+  $$LocalSettingsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get key => $composableBuilder(
+    column: $table.key,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get value => $composableBuilder(
+    column: $table.value,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$LocalSettingsTableOrderingComposer
+    extends Composer<_$AppDatabase, $LocalSettingsTable> {
+  $$LocalSettingsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get key => $composableBuilder(
+    column: $table.key,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get value => $composableBuilder(
+    column: $table.value,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$LocalSettingsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $LocalSettingsTable> {
+  $$LocalSettingsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get key =>
+      $composableBuilder(column: $table.key, builder: (column) => column);
+
+  GeneratedColumn<String> get value =>
+      $composableBuilder(column: $table.value, builder: (column) => column);
+}
+
+class $$LocalSettingsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $LocalSettingsTable,
+          LocalSetting,
+          $$LocalSettingsTableFilterComposer,
+          $$LocalSettingsTableOrderingComposer,
+          $$LocalSettingsTableAnnotationComposer,
+          $$LocalSettingsTableCreateCompanionBuilder,
+          $$LocalSettingsTableUpdateCompanionBuilder,
+          (
+            LocalSetting,
+            BaseReferences<_$AppDatabase, $LocalSettingsTable, LocalSetting>,
+          ),
+          LocalSetting,
+          PrefetchHooks Function()
+        > {
+  $$LocalSettingsTableTableManager(_$AppDatabase db, $LocalSettingsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$LocalSettingsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$LocalSettingsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$LocalSettingsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> key = const Value.absent(),
+                Value<String> value = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) =>
+                  LocalSettingsCompanion(key: key, value: value, rowid: rowid),
+          createCompanionCallback:
+              ({
+                required String key,
+                required String value,
+                Value<int> rowid = const Value.absent(),
+              }) => LocalSettingsCompanion.insert(
+                key: key,
+                value: value,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$LocalSettingsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $LocalSettingsTable,
+      LocalSetting,
+      $$LocalSettingsTableFilterComposer,
+      $$LocalSettingsTableOrderingComposer,
+      $$LocalSettingsTableAnnotationComposer,
+      $$LocalSettingsTableCreateCompanionBuilder,
+      $$LocalSettingsTableUpdateCompanionBuilder,
+      (
+        LocalSetting,
+        BaseReferences<_$AppDatabase, $LocalSettingsTable, LocalSetting>,
+      ),
+      LocalSetting,
+      PrefetchHooks Function()
     >;
 typedef $$BlockingRulesTableCreateCompanionBuilder =
     BlockingRulesCompanion Function({
@@ -6996,6 +7743,8 @@ class $AppDatabaseManager {
       $$HabitOccurrencesTableTableManager(_db, _db.habitOccurrences);
   $$ScheduledBlocksTableTableManager get scheduledBlocks =>
       $$ScheduledBlocksTableTableManager(_db, _db.scheduledBlocks);
+  $$LocalSettingsTableTableManager get localSettings =>
+      $$LocalSettingsTableTableManager(_db, _db.localSettings);
   $$BlockingRulesTableTableManager get blockingRules =>
       $$BlockingRulesTableTableManager(_db, _db.blockingRules);
   $$AppUsageSamplesTableTableManager get appUsageSamples =>

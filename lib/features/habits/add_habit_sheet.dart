@@ -34,6 +34,7 @@ class _AddHabitSheetState extends State<AddHabitSheet> {
   Set<int> _weekdays = {};
   bool _active = true;
   bool _showDaysError = false;
+  TimeOfDay? _defaultTime;
 
   @override
   void initState() {
@@ -44,6 +45,10 @@ class _AddHabitSheetState extends State<AddHabitSheet> {
         TextEditingController(text: existing?.durationMinutes.toString());
     _categoryId = existing?.categoryId;
     _active = existing?.active ?? true;
+    final minutes = existing?.defaultTimeMinutes;
+    if (minutes != null) {
+      _defaultTime = TimeOfDay(hour: minutes ~/ 60, minute: minutes % 60);
+    }
     if (existing != null) {
       final preset = parseRrulePreset(existing.rrule);
       _daily = preset.daily;
@@ -68,12 +73,16 @@ class _AddHabitSheetState extends State<AddHabitSheet> {
     final title = _titleController.text.trim();
     final duration = int.parse(_durationController.text.trim());
     final rrule = buildRrulePreset(daily: _daily, weekdays: _weekdays);
+    final time = _defaultTime;
+    final defaultTimeMinutes =
+        time == null ? null : time.hour * 60 + time.minute;
 
     if (widget.existing == null) {
       await repository.create(
         title: title,
         durationMinutes: duration,
         rrule: rrule,
+        defaultTimeMinutes: defaultTimeMinutes,
         categoryId: _categoryId,
       );
     } else {
@@ -82,12 +91,21 @@ class _AddHabitSheetState extends State<AddHabitSheet> {
         title: title,
         durationMinutes: duration,
         rrule: rrule,
+        defaultTimeMinutes: defaultTimeMinutes,
         categoryId: _categoryId,
         active: _active,
       );
     }
 
     if (mounted) Navigator.of(context).pop();
+  }
+
+  Future<void> _pickDefaultTime() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: _defaultTime ?? const TimeOfDay(hour: 8, minute: 0),
+    );
+    if (picked != null) setState(() => _defaultTime = picked);
   }
 
   Future<void> _delete() async {
@@ -180,6 +198,38 @@ class _AddHabitSheetState extends State<AddHabitSheet> {
                 ),
               ],
             ],
+            const SizedBox(height: 16),
+            Text('Default time', style: Theme.of(context).textTheme.labelLarge),
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _pickDefaultTime,
+                    icon: const Icon(Icons.schedule, size: 18),
+                    label: Text(
+                      _defaultTime == null
+                          ? 'Not set — goes to the tray'
+                          : _defaultTime!.format(context),
+                    ),
+                  ),
+                ),
+                if (_defaultTime != null)
+                  IconButton(
+                    tooltip: 'Clear default time',
+                    icon: const Icon(Icons.clear),
+                    onPressed: () => setState(() => _defaultTime = null),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              _defaultTime == null
+                  ? 'Occurrences appear in the calendar tray to be dragged onto the grid.'
+                  : 'Upcoming occurrences are placed on the grid automatically. '
+                      'Ones you have already moved stay put.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
             const SizedBox(height: 12),
             CategoryPicker(
               selectedId: _categoryId,

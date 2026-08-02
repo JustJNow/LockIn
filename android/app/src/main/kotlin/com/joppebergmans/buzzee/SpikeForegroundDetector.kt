@@ -1,4 +1,4 @@
-package com.joppebergmans.lockin
+package com.joppebergmans.buzzee
 
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager

@@ -1,4 +1,4 @@
-# lockin
+# Buzzee
 
 A new Flutter project.
 

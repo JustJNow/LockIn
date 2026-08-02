@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lockin/features/calendar/overlap_layout.dart';
+import 'package:buzzee/features/calendar/overlap_layout.dart';
 
 LayoutInterval _iv(String id, int startMin, int endMin) {
   final base = DateTime(2026, 7, 26);
