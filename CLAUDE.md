@@ -240,6 +240,50 @@ Native Kotlin behind a platform channel. There is **no Flutter package for this*
   clock hour.**
 - Prune `app_usage_samples` older than a few days.
 
+#### As built (phase 6)
+
+Kotlin in `android/app/src/main/kotlin/.../blocker/`, Dart in
+`lib/features/blocker/` + `lib/services/blocker/`. Verified on the emulator
+including a full reboot.
+
+- **Native never opens SQLite.** The service must enforce quotas while no Dart
+  isolate exists. Drift stays the source of truth for `blocking_rules`; every
+  mutation re-pushes the *whole* set over the channel into a `SharedPreferences`
+  cache (so a dropped message self-heals), and usage accrues natively and is
+  drained back into `app_usage_samples` on app resume.
+- **`AccessibilityService`, not a polling foreground service.** It is
+  event-driven and already system-bound, so it hosts the ticker and overlay
+  itself. That removed the need for `FOREGROUND_SERVICE`,
+  `FOREGROUND_SERVICE_SPECIAL_USE` and `POST_NOTIFICATIONS` entirely. Declared
+  `canRetrieveWindowContent="false"` with only `typeWindowStateChanged`.
+- **Permissions are just four**, all Settings flips: `PACKAGE_USAGE_STATS`,
+  `SYSTEM_ALERT_WINDOW`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, and
+  `BIND_ACCESSIBILITY_SERVICE` on the service. App listing uses a `<queries>`
+  LAUNCHER filter, **not** `QUERY_ALL_PACKAGES`.
+- **`minSdk` is 26**, not Flutter's 24 — `TYPE_APPLICATION_OVERLAY` and
+  `java.time` both need it.
+- **Draining keeps the current window's counter.** Clearing it would hand back a
+  fresh quota every time Buzzee was opened, which is exactly the move someone
+  reaching for Instagram would learn. Callers therefore upsert on
+  `(packageName, windowStartUtc)` rather than adding.
+- **`UsageReconciler` replays `UsageStatsManager` on service start**, so a
+  reboot or a low-memory kill does not reset the hour. Verified: after a reboot
+  an over-quota app is blocked immediately.
+- **Window boundaries are computed in the local zone**, never by truncating the
+  UTC epoch — `+05:30` zones would otherwise reset on the half hour. `QuotaEngine`
+  is Android-free and covered by 15 JVM tests (`cd android && ./gradlew test`).
+- **The overlay has exactly one escape**, a "Go home" button. An overlay with no
+  way out turns a quota into a bricked phone.
+
+**Two Android behaviours worth knowing before debugging this:**
+
+- **Force-stopping Buzzee disables its accessibility service** — Android does
+  that deliberately. Blocking then stays off until the service is re-enabled, so
+  "force-stop and check it still blocks" is not a valid test.
+- **Sideloaded apps hit "Restricted setting"** on Android 13+: accessibility
+  cannot be enabled until you allow it via App info → ⋮ → Allow restricted
+  settings. Reinstalling the app resets this *and* the service toggle.
+
 ---
 
 ## Flutter implementation notes
@@ -306,6 +350,11 @@ dart run build_runner build --force-jit
 
 # Verify
 dart analyze && flutter test
+
+# Kotlin unit tests (QuotaEngine). Scoped to :app on purpose — a bare
+# `./gradlew test` also tries to test the plugin modules, and that fails when
+# the pub cache is on a different drive to the project ("different roots").
+cd android && ./gradlew :app:testDebugUnitTest
 
 # Run on connected device
 flutter run --dart-define-from-file=env.json
