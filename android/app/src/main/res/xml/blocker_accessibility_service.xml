@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Deliberately minimal. The blocker needs to know which app came to the
+  foreground and nothing else:
+
+  - typeWindowStateChanged is the only event type requested.
+  - canRetrieveWindowContent="false" means the service cannot read screen
+    content. Worth keeping true — it is the honest answer to "why does a todo
+    app want accessibility access".
+  - No packageNames filter, because rules are user-editable at runtime; the
+    service decides what to act on from its own cached rule set.
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagDefault"
+    android:canRetrieveWindowContent="false"
+    android:description="@string/blocker_service_description"
+    android:notificationTimeout="100"
+    android:summary="@string/blocker_service_summary" />

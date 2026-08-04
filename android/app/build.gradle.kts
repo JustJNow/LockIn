@@ -20,11 +20,13 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.joppebergmans.buzzee"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        // 26, not Flutter's default 24. The blocker needs
+        // WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY (API 26) for the
+        // block screen, and java.time in QuotaEngine (also API 26 without
+        // desugaring). Costs Android 7.x support, which is irrelevant for a
+        // sideloaded single-user app.
+        minSdk = 26
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
@@ -41,4 +43,11 @@ android {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    // QuotaEngine is deliberately free of Android imports so the blocker's only
+    // real arithmetic can be tested on the JVM with `./gradlew test`, rather
+    // than needing a device.
+    testImplementation("junit:junit:4.13.2")
 }

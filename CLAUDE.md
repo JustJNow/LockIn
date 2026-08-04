@@ -218,6 +218,42 @@ Decisions worth not relitigating:
   `calendars.get('primary')` and cached in `local_settings`. Without it Google
   evaluates the RRULE in UTC and an 08:00 habit slides an hour at DST.
 
+### Supabase sync (phase 5)
+
+Backup and multi-device, not a backend. Code in `lib/services/supabase/` plus
+`lib/repositories/supabase_sync_repository.dart`; server DDL in
+`supabase/schema.sql`, run **once by hand** in the SQL editor — no migration
+tool, no Edge Functions, consistent with the no-backend rule.
+
+- **No local schema change.** `dirty`, `updated_at`, `deleted_at` tombstones and
+  `local_settings` already existed. `user_id` is attached at push time from the
+  session and never stored locally, so RLS scopes reads automatically.
+- **Auth is email + password**, `supabase_flutter`. `env.json` gains
+  `SUPABASE_URL` and `SUPABASE_ANON_KEY` (the anon and publishable keys are the
+  same value; `Supabase.initialize` now takes `publishableKey`). The anon key is
+  safe to ship *because* every table is behind RLS — that is what makes the
+  policies load-bearing rather than decorative.
+- **Clearing `dirty` after a push is a compare-and-swap**
+  (`WHERE id = ? AND updated_at = ?`). If the user edits a row while its upload
+  is in flight, the swap misses and the row stays queued. Clearing it
+  unconditionally is precisely how that edit disappears forever.
+- **Pull is last-write-wins on `updated_at`**, per-table watermarks in
+  `local_settings`, and pulled rows land with `dirty = 0` so they don't bounce
+  straight back.
+- **Table order is load-bearing.** `PRAGMA foreign_keys = ON` locally, so both
+  directions run categories → todos → habits → habit_occurrences →
+  scheduled_blocks. One ordered `syncTables` list drives both, generically —
+  five hand-written pairs is how the tables quietly diverge.
+- **`local_date` / `occurrence_date` are `text` in Postgres too**, never `date`.
+  The invariant is that they never pass through a timezone.
+- Signing in as a *different* account clears the watermarks and marks every row
+  dirty, so the new account gets a full upload instead of nothing.
+
+**Known limit, documented not solved:** `updated_at` is device clock time, so
+two devices with skewed clocks can pick the wrong winner. Irrelevant at one
+device; a real fix needs server-assigned versions. Realtime is deliberately out
+— polling on open plus push-on-change is enough for one device.
+
 ### App blocker
 
 Native Kotlin behind a platform channel. There is **no Flutter package for this**
@@ -239,6 +275,50 @@ Native Kotlin behind a platform channel. There is **no Flutter package for this*
   programmatically accessible. Default target: **10 minutes of Instagram per
   clock hour.**
 - Prune `app_usage_samples` older than a few days.
+
+#### As built (phase 6)
+
+Kotlin in `android/app/src/main/kotlin/.../blocker/`, Dart in
+`lib/features/blocker/` + `lib/services/blocker/`. Verified on the emulator
+including a full reboot.
+
+- **Native never opens SQLite.** The service must enforce quotas while no Dart
+  isolate exists. Drift stays the source of truth for `blocking_rules`; every
+  mutation re-pushes the *whole* set over the channel into a `SharedPreferences`
+  cache (so a dropped message self-heals), and usage accrues natively and is
+  drained back into `app_usage_samples` on app resume.
+- **`AccessibilityService`, not a polling foreground service.** It is
+  event-driven and already system-bound, so it hosts the ticker and overlay
+  itself. That removed the need for `FOREGROUND_SERVICE`,
+  `FOREGROUND_SERVICE_SPECIAL_USE` and `POST_NOTIFICATIONS` entirely. Declared
+  `canRetrieveWindowContent="false"` with only `typeWindowStateChanged`.
+- **Permissions are just four**, all Settings flips: `PACKAGE_USAGE_STATS`,
+  `SYSTEM_ALERT_WINDOW`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, and
+  `BIND_ACCESSIBILITY_SERVICE` on the service. App listing uses a `<queries>`
+  LAUNCHER filter, **not** `QUERY_ALL_PACKAGES`.
+- **`minSdk` is 26**, not Flutter's 24 — `TYPE_APPLICATION_OVERLAY` and
+  `java.time` both need it.
+- **Draining keeps the current window's counter.** Clearing it would hand back a
+  fresh quota every time Buzzee was opened, which is exactly the move someone
+  reaching for Instagram would learn. Callers therefore upsert on
+  `(packageName, windowStartUtc)` rather than adding.
+- **`UsageReconciler` replays `UsageStatsManager` on service start**, so a
+  reboot or a low-memory kill does not reset the hour. Verified: after a reboot
+  an over-quota app is blocked immediately.
+- **Window boundaries are computed in the local zone**, never by truncating the
+  UTC epoch — `+05:30` zones would otherwise reset on the half hour. `QuotaEngine`
+  is Android-free and covered by 15 JVM tests (`cd android && ./gradlew test`).
+- **The overlay has exactly one escape**, a "Go home" button. An overlay with no
+  way out turns a quota into a bricked phone.
+
+**Two Android behaviours worth knowing before debugging this:**
+
+- **Force-stopping Buzzee disables its accessibility service** — Android does
+  that deliberately. Blocking then stays off until the service is re-enabled, so
+  "force-stop and check it still blocks" is not a valid test.
+- **Sideloaded apps hit "Restricted setting"** on Android 13+: accessibility
+  cannot be enabled until you allow it via App info → ⋮ → Allow restricted
+  settings. Reinstalling the app resets this *and* the service toggle.
 
 ---
 
@@ -306,6 +386,11 @@ dart run build_runner build --force-jit
 
 # Verify
 dart analyze && flutter test
+
+# Kotlin unit tests (QuotaEngine). Scoped to :app on purpose — a bare
+# `./gradlew test` also tries to test the plugin modules, and that fails when
+# the pub cache is on a different drive to the project ("different roots").
+cd android && ./gradlew :app:testDebugUnitTest
 
 # Run on connected device
 flutter run --dart-define-from-file=env.json

@@ -5,6 +5,13 @@
          is required for the app to even appear in that list. -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
+    <!-- The block screen is drawn over the app that ran out of quota. Also
+         granted from Settings, not a runtime dialog. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Without a Doze/OEM battery exemption the accessibility service gets
+         killed and blocking stops silently — the worst failure mode, because
+         you only notice by not being blocked. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <application
         android:label="Buzzee"
         android:name="${applicationName}"
@@ -31,6 +38,21 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- The blocker. Bound by the system, so quotas keep being enforced
+             after Buzzee itself is killed. BIND_ACCESSIBILITY_SERVICE is
+             enforced by the system: only it may bind this service. -->
+        <service
+            android:name=".blocker.BlockerAccessibilityService"
+            android:exported="false"
+            android:label="@string/blocker_service_summary"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/blocker_accessibility_service" />
+        </service>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data
@@ -46,6 +68,13 @@
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
+        </intent>
+        <!-- Lets the rule picker list launchable apps. Deliberately NOT
+             QUERY_ALL_PACKAGES: this returns exactly the apps with a launcher
+             icon, which is all the picker should ever show. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN"/>
+            <category android:name="android.intent.category.LAUNCHER"/>
         </intent>
     </queries>
 </manifest>
